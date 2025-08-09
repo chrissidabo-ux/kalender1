@@ -1,0 +1,470 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Wochenkalender – Long-Press (1,5s) + Bereich & Löschen</title>
+  <style>
+    :root{
+      --bg:#0f172a; --panel:#0b1222; --panel2:#111827; --muted:#94a3b8; --text:#e5e7eb;
+      --accent:#22c55e; --accent-2:#3b82f6; --accent-3:#f59e0b; --accent-4:#ef4444;
+      --grid:#1f2937; --border:#374151; --chip:#172135; --today:#0b3a2e; --todayBorder:#10b981;
+    }
+    html,body{height:100%}
+    body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,Cantarell,Noto Sans,sans-serif;background:var(--bg);color:var(--text)}
+    .app{display:flex;flex-direction:column;height:100%}
+    header{position:sticky;top:0;z-index:10;display:flex;gap:.5rem;align-items:center;justify-content:space-between;padding:.6rem .8rem;border-bottom:1px solid var(--border);background:linear-gradient(180deg,rgba(10,16,30,.98),rgba(10,16,30,.85));backdrop-filter:saturate(180%) blur(8px)}
+    .title{font-weight:800;font-size:1rem}
+    .sub{color:var(--muted);font-size:.8rem}
+    .controls{display:flex;align-items:center;gap:.4rem;flex-wrap:wrap}
+    button{background:var(--panel2);color:var(--text);border:1px solid var(--border);border-radius:.6rem;padding:.45rem .7rem;font-size:.95rem;cursor:pointer}
+    button.small{padding:.35rem .6rem;font-size:.9rem}
+    button.ghost{background:transparent}
+    button.primary{background:var(--accent);color:#052412;border-color:#16a34a;font-weight:700}
+
+    .viewport{flex:1;overflow-y:auto;padding:.7rem}
+
+    .start{flex:1;display:flex;align-items:center;justify-content:center;padding:1rem}
+    .start-card{width:100%;max-width:560px;border:1px solid var(--border);border-radius:1rem;background:rgba(17,24,39,.6);padding:1rem;display:flex;flex-direction:column;gap:.8rem}
+    .user-grid{display:grid;grid-template-columns:1fr 1fr;gap:.6rem}
+    .user-btn{padding:1rem .8rem;font-weight:800;text-align:center;border-radius:.9rem;border:1px solid var(--border);cursor:pointer}
+    .jan{background:rgba(34,197,94,.15)} .julia{background:rgba(59,130,246,.15)} .noha{background:rgba(245,158,11,.15)} .benjamin{background:rgba(239,68,68,.15)}
+
+    .week-header{border:1px solid var(--border);border-radius:1rem;background:rgba(17,24,39,.6);padding:.6rem .8rem;margin-bottom:.6rem;display:flex;align-items:center;justify-content:space-between;gap:.5rem;flex-wrap:wrap}
+    .week-title{font-weight:800}
+    .legend{display:flex;gap:.6rem;flex-wrap:wrap;font-size:.85rem;color:var(--muted)}
+    .dot{width:.7rem;height:.7rem;border-radius:999px;display:inline-block}
+
+    .week-grid{display:grid;border:1px solid var(--border);border-radius:1rem;overflow:hidden}
+    .head{background:rgba(31,41,55,.6);font-weight:700}
+    .row, .head{display:grid;align-items:stretch;border-bottom:1px solid var(--border)}
+    .row:last-child{border-bottom:none}
+    .cell{padding:.5rem .6rem;border-left:1px solid var(--grid)}
+    .cell:first-child{border-left:none}
+    .daycell{color:#cbd5e1;font-weight:700;white-space:nowrap;user-select:none}
+    .chip{display:inline-flex;align-items:center;gap:.45rem;background:var(--chip);border:1px solid var(--border);border-radius:.65rem;padding:.28rem .55rem;margin:.22rem 0;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis;font-weight:600}
+    .empty{opacity:.35;font-size:.9rem}
+    .today .cell{background:rgba(16,185,129,.06)}
+    .today .daycell{border-left:3px solid var(--todayBorder); padding-left:.45rem}
+
+    dialog{border:none;border-radius:1rem;padding:0;max-width:560px;width:96vw;background:#0b1222;color:var(--text)}
+    dialog::backdrop{background:rgba(0,0,0,.5)}
+    .modal{padding:1rem}
+    .modal h3{margin:0 0 .5rem 0}
+    .rowgap{display:flex;flex-direction:column;gap:.35rem;margin:.6rem 0}
+    select,input[type="text"]{background:var(--panel2);color:var(--text);border:1px solid var(--border);border-radius:.6rem;padding:.5rem .6rem;font-size:1rem}
+    .footer{display:flex;justify-content:space-between;gap:.5rem;margin-top:1rem;flex-wrap:wrap}
+    .actions-left{display:flex;align-items:center;gap:.6rem}
+    .hint{color:#a3a3a3;font-size:.85rem}
+  </style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div style="display:flex;flex-direction:column;gap:.15rem">
+      <div class="title">Wochenkalender – Long-Press (1,5s)</div>
+      <div id="subtitle" class="sub">Bitte Benutzer auswählen</div>
+    </div>
+    <div class="controls">
+      <button id="backBtn" class="small ghost" style="display:none">← Start</button>
+      <button id="prevBtn" class="small" style="display:none">◀︎ Woche</button>
+      <button id="todayBtn" class="small ghost" style="display:none">Heute</button>
+      <button id="nextBtn" class="small" style="display:none">Woche ▶︎</button>
+    </div>
+  </header>
+
+  <div id="startView" class="start">
+    <div class="start-card">
+      <div class="start-title">Wer soll angezeigt werden?</div>
+      <div class="user-grid">
+        <button class="user-btn jan" data-view="Jan">Jan (alle sehen)</button>
+        <button class="user-btn julia" data-view="Julia">Julia</button>
+        <button class="user-btn noha" data-view="Noha">Noha</button>
+        <button class="user-btn benjamin" data-view="Benjamin">Benjamin</button>
+      </div>
+      <div class="sub">Halte 1,5 Sekunden auf einen Wochentag, dann erscheint das Pop‑up (ohne Ziehen). Zeitraum kannst du im Pop‑up wählen.</div>
+    </div>
+  </div>
+
+  <div id="calendarView" class="viewport">
+    <div id="weekHeader" class="week-header">
+      <div id="weekTitle" class="week-title">KW —</div>
+      <div id="legend" class="legend"></div>
+    </div>
+    <div id="weekGrid" class="week-grid"></div>
+  </div>
+</div>
+
+<dialog id="eventDialog">
+  <form method="dialog" class="modal" id="eventForm" novalidate>
+    <h3>Eintrag verwalten</h3>
+    <div class="rowgap">
+      <label>Aktion</label>
+      <div class="actions-left">
+        <label><input type="radio" name="mode" value="add" checked> Hinzufügen</label>
+        <label><input type="radio" name="mode" value="delete"> Einträge löschen</label>
+      </div>
+      <div class="hint">„Löschen“ entfernt Einträge der gewählten Person an allen Tagen im ausgewählten Zeitraum.</div>
+    </div>
+
+    <div class="rowgap">
+      <label for="personSel">Person</label>
+      <select id="personSel" required>
+        <option value="">— auswählen —</option>
+        <option>Jan</option>
+        <option>Julia</option>
+        <option>Noha</option>
+        <option>Benjamin</option>
+      </select>
+    </div>
+
+    <div class="rowgap">
+      <label>Zeitraum (innerhalb der Woche)</label>
+      <div style="display:flex;gap:.5rem;align-items:center;flex-wrap:wrap">
+        <select id="fromSel">
+          <option value="0">Mo</option>
+          <option value="1">Di</option>
+          <option value="2">Mi</option>
+          <option value="3">Do</option>
+          <option value="4">Fr</option>
+        </select>
+        <span>bis</span>
+        <select id="toSel">
+          <option value="0">Mo</option>
+          <option value="1">Di</option>
+          <option value="2">Mi</option>
+          <option value="3">Do</option>
+          <option value="4">Fr</option>
+        </select>
+      </div>
+    </div>
+
+    <div id="addFields">
+      <div class="rowgap">
+        <label for="catSel">Kategorie</label>
+        <select id="catSel">
+          <option value="">— auswählen —</option>
+          <option value="Urlaub">Urlaub</option>
+          <option value="Zwischenprüfung">Zwischenprüfung</option>
+          <option value="Prüfung">Prüfung</option>
+          <option value="Sonstiges">Sonstiges</option>
+        </select>
+      </div>
+      <div class="rowgap" id="customRow" style="display:none">
+        <label for="customText">Grund (bei „Sonstiges“)</label>
+        <input id="customText" type="text" placeholder="z. B. Arzt, Termin, …" />
+      </div>
+    </div>
+
+    <div class="footer">
+      <div></div>
+      <div>
+        <button type="button" id="cancelBtn">Abbrechen</button>
+        <button type="submit" class="primary">Bestätigen</button>
+      </div>
+    </div>
+  </form>
+</dialog>
+
+<script>
+const PRESET_EVENTS = [{"id": "id1", "person": "Julia", "category": "Schule", "custom": "", "start": "2025-08-25T00:00:00", "end": "2025-08-25T23:59:59"}, {"id": "id2", "person": "Julia", "category": "Schule", "custom": "", "start": "2025-08-26T00:00:00", "end": "2025-08-26T23:59:59"}, {"id": "id3", "person": "Julia", "category": "Schule", "custom": "", "start": "2025-08-27T00:00:00", "end": "2025-08-27T23:59:59"}, {"id": "id4", "person": "Julia", "category": "Schule", "custom": "", "start": "2025-08-28T00:00:00", "end": "2025-08-28T23:59:59"}, {"id": "id5", "person": "Julia", "category": "Schule", "custom": "", "start": "2025-08-29T00:00:00", "end": "2025-08-29T23:59:59"}, {"id": "id6", "person": "Julia", "category": "Schule", "custom": "", "start": "2025-09-01T00:00:00", "end": "2025-09-01T23:59:59"}, {"id": "id7", "person": "Julia", "category": "Schule", "custom": "", "start": "2025-09-02T00:00:00", "end": "2025-09-02T23:59:59"}, {"id": "id8", "person": "Julia", "category": "Schule", "custom": "", "start": "2025-09-03T00:00:00", "end": "2025-09-03T23:59:59"}, {"id": "id9", "person": "Julia", "category": "Schule", "custom": "", "start": "2025-09-04T00:00:00", "end": "2025-09-04T23:59:59"}, {"id": "id10", "person": "Julia", "category": "Schule", "custom": "", "start": "2025-09-05T00:00:00", "end": "2025-09-05T23:59:59"}, {"id": "id11", "person": "Noha", "category": "Schule", "custom": "", "start": "2025-09-15T00:00:00", "end": "2025-09-15T23:59:59"}, {"id": "id12", "person": "Benjamin", "category": "Schule", "custom": "", "start": "2025-09-15T00:00:00", "end": "2025-09-15T23:59:59"}, {"id": "id13", "person": "Noha", "category": "Schule", "custom": "", "start": "2025-09-16T00:00:00", "end": "2025-09-16T23:59:59"}, {"id": "id14", "person": "Benjamin", "category": "Schule", "custom": "", "start": "2025-09-16T00:00:00", "end": "2025-09-16T23:59:59"}, {"id": "id15", "person": "Noha", "category": "Schule", "custom": "", "start": "2025-09-17T00:00:00", "end": "2025-09-17T23:59:59"}, {"id": "id16", "person": "Benjamin", "category": "Schule", "custom": "", "start": "2025-09-17T00:00:00", "end": "2025-09-17T23:59:59"}, {"id": "id17", "person": "Noha", "category": "Schule", "custom": "", "start": "2025-09-18T00:00:00", "end": "2025-09-18T23:59:59"}, {"id": "id18", "person": "Benjamin", "category": "Schule", "custom": "", "start": "2025-09-18T00:00:00", "end": "2025-09-18T23:59:59"}, {"id": "id19", "person": "Noha", "category": "Schule", "custom": "", "start": "2025-09-19T00:00:00", "end": "2025-09-19T23:59:59"}, {"id": "id20", "person": "Benjamin", "category": "Schule", "custom": "", "start": "2025-09-19T00:00:00", "end": "2025-09-19T23:59:59"}, {"id": "id21", "person": "Julia", "category": "Schule", "custom": "", "start": "2025-09-22T00:00:00", "end": "2025-09-22T23:59:59"}, {"id": "id22", "person": "Julia", "category": "Schule", "custom": "", "start": "2025-09-23T00:00:00", "end": "2025-09-23T23:59:59"}, {"id": "id23", "person": "Julia", "category": "Schule", "custom": "", "start": "2025-09-24T00:00:00", "end": "2025-09-24T23:59:59"}, {"id": "id24", "person": "Julia", "category": "Schule", "custom": "", "start": "2025-09-25T00:00:00", "end": "2025-09-25T23:59:59"}, {"id": "id25", "person": "Julia", "category": "Schule", "custom": "", "start": "2025-09-26T00:00:00", "end": "2025-09-26T23:59:59"}, {"id": "id26", "person": "Noha", "category": "Schule", "custom": "", "start": "2025-10-06T00:00:00", "end": "2025-10-06T23:59:59"}, {"id": "id27", "person": "Benjamin", "category": "Schule", "custom": "", "start": "2025-10-06T00:00:00", "end": "2025-10-06T23:59:59"}, {"id": "id28", "person": "Noha", "category": "Schule", "custom": "", "start": "2025-10-07T00:00:00", "end": "2025-10-07T23:59:59"}, {"id": "id29", "person": "Benjamin", "category": "Schule", "custom": "", "start": "2025-10-07T00:00:00", "end": "2025-10-07T23:59:59"}, {"id": "id30", "person": "Noha", "category": "Schule", "custom": "", "start": "2025-10-08T00:00:00", "end": "2025-10-08T23:59:59"}, {"id": "id31", "person": "Benjamin", "category": "Schule", "custom": "", "start": "2025-10-08T00:00:00", "end": "2025-10-08T23:59:59"}, {"id": "id32", "person": "Noha", "category": "Schule", "custom": "", "start": "2025-10-09T00:00:00", "end": "2025-10-09T23:59:59"}, {"id": "id33", "person": "Benjamin", "category": "Schule", "custom": "", "start": "2025-10-09T00:00:00", "end": "2025-10-09T23:59:59"}, {"id": "id34", "person": "Noha", "category": "Schule", "custom": "", "start": "2025-10-10T00:00:00", "end": "2025-10-10T23:59:59"}, {"id": "id35", "person": "Benjamin", "category": "Schule", "custom": "", "start": "2025-10-10T00:00:00", "end": "2025-10-10T23:59:59"}, {"id": "id36", "person": "Noha", "category": "Schule", "custom": "", "start": "2025-11-03T00:00:00", "end": "2025-11-03T23:59:59"}, {"id": "id37", "person": "Benjamin", "category": "Schule", "custom": "", "start": "2025-11-03T00:00:00", "end": "2025-11-03T23:59:59"}, {"id": "id38", "person": "Noha", "category": "Schule", "custom": "", "start": "2025-11-04T00:00:00", "end": "2025-11-04T23:59:59"}, {"id": "id39", "person": "Benjamin", "category": "Schule", "custom": "", "start": "2025-11-04T00:00:00", "end": "2025-11-04T23:59:59"}, {"id": "id40", "person": "Noha", "category": "Schule", "custom": "", "start": "2025-11-05T00:00:00", "end": "2025-11-05T23:59:59"}, {"id": "id41", "person": "Benjamin", "category": "Schule", "custom": "", "start": "2025-11-05T00:00:00", "end": "2025-11-05T23:59:59"}, {"id": "id42", "person": "Noha", "category": "Schule", "custom": "", "start": "2025-11-06T00:00:00", "end": "2025-11-06T23:59:59"}, {"id": "id43", "person": "Benjamin", "category": "Schule", "custom": "", "start": "2025-11-06T00:00:00", "end": "2025-11-06T23:59:59"}, {"id": "id44", "person": "Noha", "category": "Schule", "custom": "", "start": "2025-11-07T00:00:00", "end": "2025-11-07T23:59:59"}, {"id": "id45", "person": "Benjamin", "category": "Schule", "custom": "", "start": "2025-11-07T00:00:00", "end": "2025-11-07T23:59:59"}, {"id": "id46", "person": "Julia", "category": "Schule", "custom": "", "start": "2025-11-17T00:00:00", "end": "2025-11-17T23:59:59"}, {"id": "id47", "person": "Julia", "category": "Schule", "custom": "", "start": "2025-11-18T00:00:00", "end": "2025-11-18T23:59:59"}, {"id": "id48", "person": "Julia", "category": "Schule", "custom": "", "start": "2025-11-19T00:00:00", "end": "2025-11-19T23:59:59"}, {"id": "id49", "person": "Julia", "category": "Schule", "custom": "", "start": "2025-11-20T00:00:00", "end": "2025-11-20T23:59:59"}, {"id": "id50", "person": "Julia", "category": "Schule", "custom": "", "start": "2025-11-21T00:00:00", "end": "2025-11-21T23:59:59"}, {"id": "id51", "person": "Noha", "category": "Schule", "custom": "", "start": "2025-11-24T00:00:00", "end": "2025-11-24T23:59:59"}, {"id": "id52", "person": "Benjamin", "category": "Schule", "custom": "", "start": "2025-11-24T00:00:00", "end": "2025-11-24T23:59:59"}, {"id": "id53", "person": "Noha", "category": "Schule", "custom": "", "start": "2025-11-25T00:00:00", "end": "2025-11-25T23:59:59"}, {"id": "id54", "person": "Benjamin", "category": "Schule", "custom": "", "start": "2025-11-25T00:00:00", "end": "2025-11-25T23:59:59"}, {"id": "id55", "person": "Noha", "category": "Schule", "custom": "", "start": "2025-11-26T00:00:00", "end": "2025-11-26T23:59:59"}, {"id": "id56", "person": "Benjamin", "category": "Schule", "custom": "", "start": "2025-11-26T00:00:00", "end": "2025-11-26T23:59:59"}, {"id": "id57", "person": "Noha", "category": "Schule", "custom": "", "start": "2025-11-27T00:00:00", "end": "2025-11-27T23:59:59"}, {"id": "id58", "person": "Benjamin", "category": "Schule", "custom": "", "start": "2025-11-27T00:00:00", "end": "2025-11-27T23:59:59"}, {"id": "id59", "person": "Noha", "category": "Schule", "custom": "", "start": "2025-11-28T00:00:00", "end": "2025-11-28T23:59:59"}, {"id": "id60", "person": "Benjamin", "category": "Schule", "custom": "", "start": "2025-11-28T00:00:00", "end": "2025-11-28T23:59:59"}, {"id": "id61", "person": "Julia", "category": "Schule", "custom": "", "start": "2025-12-08T00:00:00", "end": "2025-12-08T23:59:59"}, {"id": "id62", "person": "Julia", "category": "Schule", "custom": "", "start": "2025-12-09T00:00:00", "end": "2025-12-09T23:59:59"}, {"id": "id63", "person": "Julia", "category": "Schule", "custom": "", "start": "2025-12-10T00:00:00", "end": "2025-12-10T23:59:59"}, {"id": "id64", "person": "Julia", "category": "Schule", "custom": "", "start": "2025-12-11T00:00:00", "end": "2025-12-11T23:59:59"}, {"id": "id65", "person": "Julia", "category": "Schule", "custom": "", "start": "2025-12-12T00:00:00", "end": "2025-12-12T23:59:59"}, {"id": "id66", "person": "Noha", "category": "Schule", "custom": "", "start": "2025-12-15T00:00:00", "end": "2025-12-15T23:59:59"}, {"id": "id67", "person": "Benjamin", "category": "Schule", "custom": "", "start": "2025-12-15T00:00:00", "end": "2025-12-15T23:59:59"}, {"id": "id68", "person": "Noha", "category": "Schule", "custom": "", "start": "2025-12-16T00:00:00", "end": "2025-12-16T23:59:59"}, {"id": "id69", "person": "Benjamin", "category": "Schule", "custom": "", "start": "2025-12-16T00:00:00", "end": "2025-12-16T23:59:59"}, {"id": "id70", "person": "Noha", "category": "Schule", "custom": "", "start": "2025-12-17T00:00:00", "end": "2025-12-17T23:59:59"}, {"id": "id71", "person": "Benjamin", "category": "Schule", "custom": "", "start": "2025-12-17T00:00:00", "end": "2025-12-17T23:59:59"}, {"id": "id72", "person": "Noha", "category": "Schule", "custom": "", "start": "2025-12-18T00:00:00", "end": "2025-12-18T23:59:59"}, {"id": "id73", "person": "Benjamin", "category": "Schule", "custom": "", "start": "2025-12-18T00:00:00", "end": "2025-12-18T23:59:59"}, {"id": "id74", "person": "Noha", "category": "Schule", "custom": "", "start": "2025-12-19T00:00:00", "end": "2025-12-19T23:59:59"}, {"id": "id75", "person": "Benjamin", "category": "Schule", "custom": "", "start": "2025-12-19T00:00:00", "end": "2025-12-19T23:59:59"}, {"id": "id76", "person": "Julia", "category": "Schule", "custom": "", "start": "2026-01-12T00:00:00", "end": "2026-01-12T23:59:59"}, {"id": "id77", "person": "Julia", "category": "Schule", "custom": "", "start": "2026-01-13T00:00:00", "end": "2026-01-13T23:59:59"}, {"id": "id78", "person": "Julia", "category": "Schule", "custom": "", "start": "2026-01-14T00:00:00", "end": "2026-01-14T23:59:59"}, {"id": "id79", "person": "Julia", "category": "Schule", "custom": "", "start": "2026-01-15T00:00:00", "end": "2026-01-15T23:59:59"}, {"id": "id80", "person": "Julia", "category": "Schule", "custom": "", "start": "2026-01-16T00:00:00", "end": "2026-01-16T23:59:59"}, {"id": "id81", "person": "Noha", "category": "Schule", "custom": "", "start": "2026-01-19T00:00:00", "end": "2026-01-19T23:59:59"}, {"id": "id82", "person": "Benjamin", "category": "Schule", "custom": "", "start": "2026-01-19T00:00:00", "end": "2026-01-19T23:59:59"}, {"id": "id83", "person": "Noha", "category": "Schule", "custom": "", "start": "2026-01-20T00:00:00", "end": "2026-01-20T23:59:59"}, {"id": "id84", "person": "Benjamin", "category": "Schule", "custom": "", "start": "2026-01-20T00:00:00", "end": "2026-01-20T23:59:59"}, {"id": "id85", "person": "Noha", "category": "Schule", "custom": "", "start": "2026-01-21T00:00:00", "end": "2026-01-21T23:59:59"}, {"id": "id86", "person": "Benjamin", "category": "Schule", "custom": "", "start": "2026-01-21T00:00:00", "end": "2026-01-21T23:59:59"}, {"id": "id87", "person": "Noha", "category": "Schule", "custom": "", "start": "2026-01-22T00:00:00", "end": "2026-01-22T23:59:59"}, {"id": "id88", "person": "Benjamin", "category": "Schule", "custom": "", "start": "2026-01-22T00:00:00", "end": "2026-01-22T23:59:59"}, {"id": "id89", "person": "Noha", "category": "Schule", "custom": "", "start": "2026-01-23T00:00:00", "end": "2026-01-23T23:59:59"}, {"id": "id90", "person": "Benjamin", "category": "Schule", "custom": "", "start": "2026-01-23T00:00:00", "end": "2026-01-23T23:59:59"}, {"id": "id91", "person": "Noha", "category": "Schule", "custom": "", "start": "2026-02-02T00:00:00", "end": "2026-02-02T23:59:59"}, {"id": "id92", "person": "Benjamin", "category": "Schule", "custom": "", "start": "2026-02-02T00:00:00", "end": "2026-02-02T23:59:59"}, {"id": "id93", "person": "Noha", "category": "Schule", "custom": "", "start": "2026-02-03T00:00:00", "end": "2026-02-03T23:59:59"}, {"id": "id94", "person": "Benjamin", "category": "Schule", "custom": "", "start": "2026-02-03T00:00:00", "end": "2026-02-03T23:59:59"}, {"id": "id95", "person": "Noha", "category": "Schule", "custom": "", "start": "2026-02-04T00:00:00", "end": "2026-02-04T23:59:59"}, {"id": "id96", "person": "Benjamin", "category": "Schule", "custom": "", "start": "2026-02-04T00:00:00", "end": "2026-02-04T23:59:59"}, {"id": "id97", "person": "Noha", "category": "Schule", "custom": "", "start": "2026-02-05T00:00:00", "end": "2026-02-05T23:59:59"}, {"id": "id98", "person": "Benjamin", "category": "Schule", "custom": "", "start": "2026-02-05T00:00:00", "end": "2026-02-05T23:59:59"}, {"id": "id99", "person": "Noha", "category": "Schule", "custom": "", "start": "2026-02-06T00:00:00", "end": "2026-02-06T23:59:59"}, {"id": "id100", "person": "Benjamin", "category": "Schule", "custom": "", "start": "2026-02-06T00:00:00", "end": "2026-02-06T23:59:59"}, {"id": "id101", "person": "Julia", "category": "Schule", "custom": "", "start": "2026-02-09T00:00:00", "end": "2026-02-09T23:59:59"}, {"id": "id102", "person": "Julia", "category": "Schule", "custom": "", "start": "2026-02-10T00:00:00", "end": "2026-02-10T23:59:59"}, {"id": "id103", "person": "Julia", "category": "Schule", "custom": "", "start": "2026-02-11T00:00:00", "end": "2026-02-11T23:59:59"}, {"id": "id104", "person": "Julia", "category": "Schule", "custom": "", "start": "2026-02-12T00:00:00", "end": "2026-02-12T23:59:59"}, {"id": "id105", "person": "Julia", "category": "Schule", "custom": "", "start": "2026-02-13T00:00:00", "end": "2026-02-13T23:59:59"}, {"id": "id106", "person": "Noha", "category": "Schule", "custom": "", "start": "2026-02-16T00:00:00", "end": "2026-02-16T23:59:59"}, {"id": "id107", "person": "Benjamin", "category": "Schule", "custom": "", "start": "2026-02-16T00:00:00", "end": "2026-02-16T23:59:59"}, {"id": "id108", "person": "Noha", "category": "Schule", "custom": "", "start": "2026-02-17T00:00:00", "end": "2026-02-17T23:59:59"}, {"id": "id109", "person": "Benjamin", "category": "Schule", "custom": "", "start": "2026-02-17T00:00:00", "end": "2026-02-17T23:59:59"}, {"id": "id110", "person": "Noha", "category": "Schule", "custom": "", "start": "2026-02-18T00:00:00", "end": "2026-02-18T23:59:59"}, {"id": "id111", "person": "Benjamin", "category": "Schule", "custom": "", "start": "2026-02-18T00:00:00", "end": "2026-02-18T23:59:59"}, {"id": "id112", "person": "Noha", "category": "Schule", "custom": "", "start": "2026-02-19T00:00:00", "end": "2026-02-19T23:59:59"}, {"id": "id113", "person": "Benjamin", "category": "Schule", "custom": "", "start": "2026-02-19T00:00:00", "end": "2026-02-19T23:59:59"}, {"id": "id114", "person": "Noha", "category": "Schule", "custom": "", "start": "2026-02-20T00:00:00", "end": "2026-02-20T23:59:59"}, {"id": "id115", "person": "Benjamin", "category": "Schule", "custom": "", "start": "2026-02-20T00:00:00", "end": "2026-02-20T23:59:59"}, {"id": "id116", "person": "Julia", "category": "Schule", "custom": "", "start": "2026-03-02T00:00:00", "end": "2026-03-02T23:59:59"}, {"id": "id117", "person": "Julia", "category": "Schule", "custom": "", "start": "2026-03-03T00:00:00", "end": "2026-03-03T23:59:59"}, {"id": "id118", "person": "Julia", "category": "Schule", "custom": "", "start": "2026-03-04T00:00:00", "end": "2026-03-04T23:59:59"}, {"id": "id119", "person": "Julia", "category": "Schule", "custom": "", "start": "2026-03-05T00:00:00", "end": "2026-03-05T23:59:59"}, {"id": "id120", "person": "Julia", "category": "Schule", "custom": "", "start": "2026-03-06T00:00:00", "end": "2026-03-06T23:59:59"}, {"id": "id121", "person": "Noha", "category": "Schule", "custom": "", "start": "2026-03-09T00:00:00", "end": "2026-03-09T23:59:59"}, {"id": "id122", "person": "Benjamin", "category": "Schule", "custom": "", "start": "2026-03-09T00:00:00", "end": "2026-03-09T23:59:59"}, {"id": "id123", "person": "Noha", "category": "Schule", "custom": "", "start": "2026-03-10T00:00:00", "end": "2026-03-10T23:59:59"}, {"id": "id124", "person": "Benjamin", "category": "Schule", "custom": "", "start": "2026-03-10T00:00:00", "end": "2026-03-10T23:59:59"}, {"id": "id125", "person": "Noha", "category": "Schule", "custom": "", "start": "2026-03-11T00:00:00", "end": "2026-03-11T23:59:59"}, {"id": "id126", "person": "Benjamin", "category": "Schule", "custom": "", "start": "2026-03-11T00:00:00", "end": "2026-03-11T23:59:59"}, {"id": "id127", "person": "Noha", "category": "Schule", "custom": "", "start": "2026-03-12T00:00:00", "end": "2026-03-12T23:59:59"}, {"id": "id128", "person": "Benjamin", "category": "Schule", "custom": "", "start": "2026-03-12T00:00:00", "end": "2026-03-12T23:59:59"}, {"id": "id129", "person": "Noha", "category": "Schule", "custom": "", "start": "2026-03-13T00:00:00", "end": "2026-03-13T23:59:59"}, {"id": "id130", "person": "Benjamin", "category": "Schule", "custom": "", "start": "2026-03-13T00:00:00", "end": "2026-03-13T23:59:59"}, {"id": "id131", "person": "Julia", "category": "Schule", "custom": "", "start": "2026-03-23T00:00:00", "end": "2026-03-23T23:59:59"}, {"id": "id132", "person": "Julia", "category": "Schule", "custom": "", "start": "2026-03-24T00:00:00", "end": "2026-03-24T23:59:59"}, {"id": "id133", "person": "Julia", "category": "Schule", "custom": "", "start": "2026-03-25T00:00:00", "end": "2026-03-25T23:59:59"}, {"id": "id134", "person": "Julia", "category": "Schule", "custom": "", "start": "2026-03-26T00:00:00", "end": "2026-03-26T23:59:59"}, {"id": "id135", "person": "Julia", "category": "Schule", "custom": "", "start": "2026-03-27T00:00:00", "end": "2026-03-27T23:59:59"}, {"id": "id136", "person": "Julia", "category": "Schule", "custom": "", "start": "2026-04-20T00:00:00", "end": "2026-04-20T23:59:59"}, {"id": "id137", "person": "Julia", "category": "Schule", "custom": "", "start": "2026-04-21T00:00:00", "end": "2026-04-21T23:59:59"}, {"id": "id138", "person": "Julia", "category": "Schule", "custom": "", "start": "2026-04-22T00:00:00", "end": "2026-04-22T23:59:59"}, {"id": "id139", "person": "Julia", "category": "Schule", "custom": "", "start": "2026-04-23T00:00:00", "end": "2026-04-23T23:59:59"}, {"id": "id140", "person": "Julia", "category": "Schule", "custom": "", "start": "2026-04-24T00:00:00", "end": "2026-04-24T23:59:59"}, {"id": "id141", "person": "Noha", "category": "Schule", "custom": "", "start": "2026-04-27T00:00:00", "end": "2026-04-27T23:59:59"}, {"id": "id142", "person": "Benjamin", "category": "Schule", "custom": "", "start": "2026-04-27T00:00:00", "end": "2026-04-27T23:59:59"}, {"id": "id143", "person": "Noha", "category": "Schule", "custom": "", "start": "2026-04-28T00:00:00", "end": "2026-04-28T23:59:59"}, {"id": "id144", "person": "Benjamin", "category": "Schule", "custom": "", "start": "2026-04-28T00:00:00", "end": "2026-04-28T23:59:59"}, {"id": "id145", "person": "Noha", "category": "Schule", "custom": "", "start": "2026-04-29T00:00:00", "end": "2026-04-29T23:59:59"}, {"id": "id146", "person": "Benjamin", "category": "Schule", "custom": "", "start": "2026-04-29T00:00:00", "end": "2026-04-29T23:59:59"}, {"id": "id147", "person": "Noha", "category": "Schule", "custom": "", "start": "2026-04-30T00:00:00", "end": "2026-04-30T23:59:59"}, {"id": "id148", "person": "Benjamin", "category": "Schule", "custom": "", "start": "2026-04-30T00:00:00", "end": "2026-04-30T23:59:59"}, {"id": "id149", "person": "Noha", "category": "Schule", "custom": "", "start": "2026-05-01T00:00:00", "end": "2026-05-01T23:59:59"}, {"id": "id150", "person": "Benjamin", "category": "Schule", "custom": "", "start": "2026-05-01T00:00:00", "end": "2026-05-01T23:59:59"}, {"id": "id151", "person": "Julia", "category": "Schule", "custom": "", "start": "2026-05-11T00:00:00", "end": "2026-05-11T23:59:59"}, {"id": "id152", "person": "Julia", "category": "Schule", "custom": "", "start": "2026-05-12T00:00:00", "end": "2026-05-12T23:59:59"}, {"id": "id153", "person": "Julia", "category": "Schule", "custom": "", "start": "2026-05-13T00:00:00", "end": "2026-05-13T23:59:59"}, {"id": "id154", "person": "Julia", "category": "Schule", "custom": "", "start": "2026-05-14T00:00:00", "end": "2026-05-14T23:59:59"}, {"id": "id155", "person": "Julia", "category": "Schule", "custom": "", "start": "2026-05-15T00:00:00", "end": "2026-05-15T23:59:59"}, {"id": "id156", "person": "Noha", "category": "Schule", "custom": "", "start": "2026-05-18T00:00:00", "end": "2026-05-18T23:59:59"}, {"id": "id157", "person": "Benjamin", "category": "Schule", "custom": "", "start": "2026-05-18T00:00:00", "end": "2026-05-18T23:59:59"}, {"id": "id158", "person": "Noha", "category": "Schule", "custom": "", "start": "2026-05-19T00:00:00", "end": "2026-05-19T23:59:59"}, {"id": "id159", "person": "Benjamin", "category": "Schule", "custom": "", "start": "2026-05-19T00:00:00", "end": "2026-05-19T23:59:59"}, {"id": "id160", "person": "Noha", "category": "Schule", "custom": "", "start": "2026-05-20T00:00:00", "end": "2026-05-20T23:59:59"}, {"id": "id161", "person": "Benjamin", "category": "Schule", "custom": "", "start": "2026-05-20T00:00:00", "end": "2026-05-20T23:59:59"}, {"id": "id162", "person": "Noha", "category": "Schule", "custom": "", "start": "2026-05-21T00:00:00", "end": "2026-05-21T23:59:59"}, {"id": "id163", "person": "Benjamin", "category": "Schule", "custom": "", "start": "2026-05-21T00:00:00", "end": "2026-05-21T23:59:59"}, {"id": "id164", "person": "Noha", "category": "Schule", "custom": "", "start": "2026-05-22T00:00:00", "end": "2026-05-22T23:59:59"}, {"id": "id165", "person": "Benjamin", "category": "Schule", "custom": "", "start": "2026-05-22T00:00:00", "end": "2026-05-22T23:59:59"}, {"id": "id166", "person": "Julia", "category": "Schule", "custom": "", "start": "2026-06-01T00:00:00", "end": "2026-06-01T23:59:59"}, {"id": "id167", "person": "Julia", "category": "Schule", "custom": "", "start": "2026-06-02T00:00:00", "end": "2026-06-02T23:59:59"}, {"id": "id168", "person": "Julia", "category": "Schule", "custom": "", "start": "2026-06-03T00:00:00", "end": "2026-06-03T23:59:59"}, {"id": "id169", "person": "Julia", "category": "Schule", "custom": "", "start": "2026-06-04T00:00:00", "end": "2026-06-04T23:59:59"}, {"id": "id170", "person": "Julia", "category": "Schule", "custom": "", "start": "2026-06-05T00:00:00", "end": "2026-06-05T23:59:59"}, {"id": "id171", "person": "Noha", "category": "Schule", "custom": "", "start": "2026-06-08T00:00:00", "end": "2026-06-08T23:59:59"}, {"id": "id172", "person": "Benjamin", "category": "Schule", "custom": "", "start": "2026-06-08T00:00:00", "end": "2026-06-08T23:59:59"}, {"id": "id173", "person": "Noha", "category": "Schule", "custom": "", "start": "2026-06-09T00:00:00", "end": "2026-06-09T23:59:59"}, {"id": "id174", "person": "Benjamin", "category": "Schule", "custom": "", "start": "2026-06-09T00:00:00", "end": "2026-06-09T23:59:59"}, {"id": "id175", "person": "Noha", "category": "Schule", "custom": "", "start": "2026-06-10T00:00:00", "end": "2026-06-10T23:59:59"}, {"id": "id176", "person": "Benjamin", "category": "Schule", "custom": "", "start": "2026-06-10T00:00:00", "end": "2026-06-10T23:59:59"}, {"id": "id177", "person": "Noha", "category": "Schule", "custom": "", "start": "2026-06-11T00:00:00", "end": "2026-06-11T23:59:59"}, {"id": "id178", "person": "Benjamin", "category": "Schule", "custom": "", "start": "2026-06-11T00:00:00", "end": "2026-06-11T23:59:59"}, {"id": "id179", "person": "Noha", "category": "Schule", "custom": "", "start": "2026-06-12T00:00:00", "end": "2026-06-12T23:59:59"}, {"id": "id180", "person": "Benjamin", "category": "Schule", "custom": "", "start": "2026-06-12T00:00:00", "end": "2026-06-12T23:59:59"}, {"id": "id181", "person": "Julia", "category": "Schule", "custom": "", "start": "2026-06-22T00:00:00", "end": "2026-06-22T23:59:59"}, {"id": "id182", "person": "Julia", "category": "Schule", "custom": "", "start": "2026-06-23T00:00:00", "end": "2026-06-23T23:59:59"}, {"id": "id183", "person": "Julia", "category": "Schule", "custom": "", "start": "2026-06-24T00:00:00", "end": "2026-06-24T23:59:59"}, {"id": "id184", "person": "Julia", "category": "Schule", "custom": "", "start": "2026-06-25T00:00:00", "end": "2026-06-25T23:59:59"}, {"id": "id185", "person": "Julia", "category": "Schule", "custom": "", "start": "2026-06-26T00:00:00", "end": "2026-06-26T23:59:59"}, {"id": "id186", "person": "Julia", "category": "Schule", "custom": "", "start": "2026-07-06T00:00:00", "end": "2026-07-06T23:59:59"}, {"id": "id187", "person": "Julia", "category": "Schule", "custom": "", "start": "2026-07-07T00:00:00", "end": "2026-07-07T23:59:59"}, {"id": "id188", "person": "Julia", "category": "Schule", "custom": "", "start": "2026-07-08T00:00:00", "end": "2026-07-08T23:59:59"}, {"id": "id189", "person": "Julia", "category": "Schule", "custom": "", "start": "2026-07-09T00:00:00", "end": "2026-07-09T23:59:59"}, {"id": "id190", "person": "Julia", "category": "Schule", "custom": "", "start": "2026-07-10T00:00:00", "end": "2026-07-10T23:59:59"}, {"id": "id191", "person": "Noha", "category": "Schule", "custom": "", "start": "2026-07-13T00:00:00", "end": "2026-07-13T23:59:59"}, {"id": "id192", "person": "Benjamin", "category": "Schule", "custom": "", "start": "2026-07-13T00:00:00", "end": "2026-07-13T23:59:59"}, {"id": "id193", "person": "Noha", "category": "Schule", "custom": "", "start": "2026-07-14T00:00:00", "end": "2026-07-14T23:59:59"}, {"id": "id194", "person": "Benjamin", "category": "Schule", "custom": "", "start": "2026-07-14T00:00:00", "end": "2026-07-14T23:59:59"}, {"id": "id195", "person": "Noha", "category": "Schule", "custom": "", "start": "2026-07-15T00:00:00", "end": "2026-07-15T23:59:59"}, {"id": "id196", "person": "Benjamin", "category": "Schule", "custom": "", "start": "2026-07-15T00:00:00", "end": "2026-07-15T23:59:59"}, {"id": "id197", "person": "Noha", "category": "Schule", "custom": "", "start": "2026-07-16T00:00:00", "end": "2026-07-16T23:59:59"}, {"id": "id198", "person": "Benjamin", "category": "Schule", "custom": "", "start": "2026-07-16T00:00:00", "end": "2026-07-16T23:59:59"}, {"id": "id199", "person": "Noha", "category": "Schule", "custom": "", "start": "2026-07-17T00:00:00", "end": "2026-07-17T23:59:59"}, {"id": "id200", "person": "Benjamin", "category": "Schule", "custom": "", "start": "2026-07-17T00:00:00", "end": "2026-07-17T23:59:59"}];
+
+(function(){
+  const PERSONS = ["Jan","Julia","Noha","Benjamin"];
+  const COLORS = {Jan:"var(--accent)", Julia:"var(--accent-2)", Noha:"var(--accent-3)", Benjamin:"var(--accent-4)"};
+  const LS_KEY = "four_person_calendar_events_tab_manual_v2"; // keep same key so existing entries persist
+
+  // init storage once
+  try{
+    const existing = JSON.parse(localStorage.getItem(LS_KEY) || "[]");
+    if(!existing || existing.length===0) localStorage.setItem(LS_KEY, JSON.stringify(PRESET_EVENTS));
+  }catch(e){ localStorage.setItem(LS_KEY, JSON.stringify(PRESET_EVENTS)); }
+
+  let currentView = null; // 'all' or 'single'
+  let personFilter = null;
+  let weekOffset = 0;
+
+  // long-press (hold) state
+  let holdTimer = null;
+  let holdStartPos = null;
+  const LONGPRESS_MS = 1500;
+  const MOVE_CANCEL_PX = 12;
+
+  const startView = document.getElementById('startView');
+  const calendarView = document.getElementById('calendarView');
+  const subtitle = document.getElementById('subtitle');
+  const weekTitle = document.getElementById('weekTitle');
+  const legend = document.getElementById('legend');
+  const weekGrid = document.getElementById('weekGrid');
+  const backBtn = document.getElementById('backBtn');
+  const prevBtn = document.getElementById('prevBtn');
+  const nextBtn = document.getElementById('nextBtn');
+  const todayBtn = document.getElementById('todayBtn');
+
+  const dlg = document.getElementById('eventDialog');
+  const form = document.getElementById('eventForm');
+  const personSel = document.getElementById('personSel');
+  const catSel = document.getElementById('catSel');
+  const customRow = document.getElementById('customRow');
+  const customText = document.getElementById('customText');
+  const cancelBtn = document.getElementById('cancelBtn');
+  const addFields = document.getElementById('addFields');
+  const fromSel = document.getElementById('fromSel');
+  const toSel = document.getElementById('toSel');
+
+  const pad = n => String(n).padStart(2,'0');
+  const startOfWeekMon = (d)=>{ const x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); const day=(x.getDay()+6)%7; x.setDate(x.getDate()-day); x.setHours(0,0,0,0); return x; };
+  const addDays = (d, days)=>{ const x = new Date(d); x.setDate(x.getDate()+days); return x; };
+  const addWeeks = (d, w)=> addDays(d, w*7);
+  const fmtDate = (d)=>`${pad(d.getDate())}.${pad(d.getMonth()+1)}.${d.getFullYear()}`;
+  const getISOWeek = (d)=>{ const date = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())); const dayNum=(date.getUTCDay()||7); date.setUTCDate(date.getUTCDate() + 4 - dayNum); const yearStart = new Date(Date.UTC(date.getUTCFullYear(),0,1)); return Math.ceil((((date - yearStart) / 86400000) + 1)/7); };
+  const load = ()=>{ try{ return JSON.parse(localStorage.getItem(LS_KEY)||'[]'); }catch(e){ return []; } };
+  const save = (arr)=> localStorage.setItem(LS_KEY, JSON.stringify(arr));
+  const eventsForDayPerson = (events, date, person)=>{
+    const dayStart = new Date(date); dayStart.setHours(0,0,0,0);
+    const dayEnd = new Date(date); dayEnd.setHours(23,59,59,999);
+    return events.filter(ev=>ev.person===person && !(new Date(ev.end)<dayStart || new Date(ev.start)>dayEnd));
+  };
+  const isSameDay = (a,b)=> a.getFullYear()===b.getFullYear() && a.getMonth()===b.getMonth() && a.getDate()===b.getDate();
+
+  // Start screen
+  document.querySelectorAll('.user-btn').forEach(btn=>{
+    btn.addEventListener('click', ()=>{
+      const v = btn.getAttribute('data-view');
+      if(v === 'Jan'){ currentView = 'all'; personFilter = null; }
+      else { currentView = 'single'; personFilter = v; }
+      weekOffset = 0;
+      startView.style.display = 'none';
+      calendarView.style.display = 'block';
+      backBtn.style.display = ''; prevBtn.style.display = ''; nextBtn.style.display = ''; todayBtn.style.display = '';
+      personSel.value = (currentView==='single' ? personFilter : '');
+      renderWeek();
+    });
+  });
+
+  backBtn.addEventListener('click', ()=>{
+    calendarView.style.display = 'none';
+    startView.style.display = 'flex';
+    backBtn.style.display = 'none'; prevBtn.style.display = 'none'; nextBtn.style.display = 'none'; todayBtn.style.display = 'none';
+    subtitle.textContent = 'Bitte Benutzer auswählen';
+  });
+  prevBtn.addEventListener('click', ()=>{ weekOffset--; renderWeek(); });
+  nextBtn.addEventListener('click', ()=>{ weekOffset++; renderWeek(); });
+  todayBtn.addEventListener('click', ()=>{ weekOffset = 0; renderWeek(); });
+
+  // modal UI handlers
+  form.mode = 'add';
+  form.querySelectorAll('input[name="mode"]').forEach(r=>{
+    r.addEventListener('change', ()=>{
+      form.mode = r.value;
+      addFields.style.display = (form.mode === 'add') ? 'block' : 'none';
+      catSel.required = (form.mode === 'add');
+    });
+  });
+  catSel && catSel.addEventListener('change', ()=>{
+    customRow.style.display = (catSel.value === 'Sonstiges') ? 'block' : 'none';
+    if(catSel.value !== 'Sonstiges') customText.value='';
+  });
+  cancelBtn.addEventListener('click', ()=>{ dlg.close(); });
+
+  function labelFor(ev){
+    return ev.category === 'Sonstiges' ? (ev.custom && ev.custom.trim() ? ev.custom.trim() : 'Sonstiges') : ev.category;
+  }
+
+  function addAllDay(person, date, category, custom){
+    const start = new Date(date.getFullYear(), date.getMonth(), date.getDate(), 0,0,0);
+    const end   = new Date(date.getFullYear(), date.getMonth(), date.getDate(), 23,59,59,999);
+    const arr = load();
+    arr.push({ id: (crypto.randomUUID ? crypto.randomUUID() : String(Date.now())+Math.random()), person, category, custom, start, end });
+    save(arr);
+  }
+  function deleteAllFor(person, date){
+    const dayStart = new Date(date.getFullYear(), date.getMonth(), date.getDate(), 0,0,0);
+    const dayEnd   = new Date(date.getFullYear(), date.getMonth(), date.getDate(), 23,59,59,999);
+    const arr = load();
+    const filtered = arr.filter(ev => {
+        if(ev.person !== person) return true;
+        const evDate = new Date(ev.start);
+        return !(evDate.getFullYear()===date.getFullYear() && evDate.getMonth()===date.getMonth() && evDate.getDate()===date.getDate());
+    });
+    save(filtered);
+  }
+
+  function renderWeek(){
+    const base = startOfWeekMon(new Date());
+    const wkStart = addWeeks(base, weekOffset);
+    const wkEnd = addDays(wkStart,4);
+    weekTitle.textContent = `KW ${getISOWeek(wkStart)} · ${fmtDate(wkStart)} – ${fmtDate(wkEnd)}`;
+
+    legend.innerHTML = '';
+    const persons = (currentView==='all') ? ["Jan","Julia","Noha","Benjamin"] : [personFilter];
+    persons.forEach(p=>{
+      const s=document.createElement('span');
+      const color = {Jan:"var(--accent)", Julia:"var(--accent-2)", Noha:"var(--accent-3)", Benjamin:"var(--accent-4)"}[p];
+      s.innerHTML = `<span class="dot" style="background:${color}"></span> ${p}`;
+      legend.appendChild(s);
+    });
+
+    weekGrid.innerHTML = '';
+    const head = document.createElement('div');
+    head.className = 'head';
+    head.style.gridTemplateColumns = (currentView==='all') ? '140px repeat(4, 1fr)' : '140px 1fr';
+    ['Tag', ...(currentView==='all' ? ["Jan","Julia","Noha","Benjamin"] : [personFilter])].forEach(text=>{
+      const c = document.createElement('div'); c.className='cell'; c.textContent = text; head.appendChild(c);
+    });
+    weekGrid.appendChild(head);
+
+    const evs = load();
+    const today = new Date();
+    const dayNames = ['Mo','Di','Mi','Do','Fr'];
+    for(let i=0;i<5;i++){
+      const d = addDays(wkStart, i);
+      const row = document.createElement('div');
+      row.className = 'row' + (isSameDay(d, today) ? ' today' : '');
+      row.style.gridTemplateColumns = head.style.gridTemplateColumns;
+      row.dataset.index = i;
+      row.dataset.date = d.toISOString();
+
+      const dayc = document.createElement('div'); dayc.className='cell daycell';
+      dayc.innerHTML = `<strong>${dayNames[i]}</strong> · ${fmtDate(d)}`;
+      row.appendChild(dayc);
+
+      (currentView==='all' ? ["Jan","Julia","Noha","Benjamin"] : [personFilter]).forEach(p=>{
+        const c = document.createElement('div'); c.className='cell'; c.dataset.person = p;
+        const list = eventsForDayPerson(evs, d, p).sort((a,b)=> new Date(a.start)-new Date(b.start));
+        if(list.length===0){
+          const em = document.createElement('div'); em.className='empty'; em.textContent='—'; c.appendChild(em);
+        } else {
+          list.forEach(ev=>{
+            const chip = document.createElement('div'); chip.className='chip'; chip.style.borderColor = {Jan:"var(--accent)", Julia:"var(--accent-2)", Noha:"var(--accent-3)", Benjamin:"var(--accent-4)"}[ev.person];
+            chip.textContent = labelFor(ev);
+            c.appendChild(chip);
+          });
+        }
+        row.appendChild(c);
+      });
+
+      // Attach 1.5s hold (touch + mouse) to open modal for this day
+      attachHold(row);
+
+      weekGrid.appendChild(row);
+    }
+  }
+
+  function attachHold(row){
+    const onTouchStart = (e)=>{
+      const t = e.changedTouches[0];
+      holdStartPos = {x:t.clientX, y:t.clientY};
+      cancelHoldTimer();
+      holdTimer = setTimeout(()=> openDialogForRow(row), LONGPRESS_MS);
+    };
+    const onTouchMove = (e)=>{
+      if(!holdTimer) return;
+      const t = e.changedTouches[0];
+      if(Math.hypot(t.clientX-holdStartPos.x, t.clientY-holdStartPos.y) > MOVE_CANCEL_PX){
+        cancelHoldTimer();
+      }
+    };
+    const onTouchEnd = ()=> cancelHoldTimer();
+    const onTouchCancel = ()=> cancelHoldTimer();
+
+    const onMouseDown = (e)=>{
+      if(e.button!==0) return;
+      holdStartPos = {x:e.clientX, y:e.clientY};
+      cancelHoldTimer();
+      holdTimer = setTimeout(()=> openDialogForRow(row), LONGPRESS_MS);
+      const onMove = (ev)=>{
+        if(!holdTimer) return;
+        if(Math.hypot(ev.clientX-holdStartPos.x, ev.clientY-holdStartPos.y) > MOVE_CANCEL_PX){
+          cancelHoldTimer();
+        }
+      };
+      const onUp = ()=>{
+        cancelHoldTimer();
+        window.removeEventListener('mousemove', onMove);
+        window.removeEventListener('mouseup', onUp);
+      };
+      window.addEventListener('mousemove', onMove);
+      window.addEventListener('mouseup', onUp);
+    };
+
+    row.addEventListener('touchstart', onTouchStart, {passive:true});
+    row.addEventListener('touchmove', onTouchMove, {passive:true});
+    row.addEventListener('touchend', onTouchEnd, {passive:true});
+    row.addEventListener('touchcancel', onTouchCancel, {passive:true});
+    row.addEventListener('mousedown', onMouseDown);
+  }
+
+  function cancelHoldTimer(){
+    if(holdTimer){ clearTimeout(holdTimer); holdTimer = null; }
+  }
+
+  function openDialogForRow(row){
+    const idx = parseInt(row.dataset.index,10);
+    // Default single day in modal
+    fromSel.value = String(idx);
+    toSel.value = String(idx);
+    // Default person preselected in single view
+    personSel.value = (currentView==='single') ? personFilter : '';
+    // Reset add/delete fields
+    form.mode = 'add';
+    addFields.style.display = 'block';
+    catSel.required = true;
+    catSel.value=''; customText.value=''; customRow.style.display='none';
+    dlg.showModal();
+  }
+
+  form.addEventListener('submit', (e)=>{
+    e.preventDefault();
+    const person = personSel.value;
+    if(!person){ alert('Bitte Person wählen.'); return; }
+    const fromIdx = Math.min(parseInt(fromSel.value,10), parseInt(toSel.value,10));
+    const toIdx   = Math.max(parseInt(fromSel.value,10), parseInt(toSel.value,10));
+
+    const base = startOfWeekMon(new Date());
+    const wkStart = addWeeks(base, weekOffset);
+
+    if(form.mode === 'delete'){
+      for(let i=fromIdx;i<=toIdx;i++){
+        const d = addDays(wkStart, i);
+        deleteAllFor(person, d);
+      }
+    } else {
+      const category = catSel.value;
+      const custom = customText.value.trim();
+      if(!category){ alert('Bitte Kategorie wählen.'); return; }
+      if(category==='Sonstiges' && !custom){ alert('Bitte Grund angeben.'); return; }
+      for(let i=fromIdx;i<=toIdx;i++){
+        const d = addDays(wkStart, i);
+        addAllDay(person, d, category, custom);
+      }
+    }
+    dlg.close();
+    renderWeek();
+  });
+
+  // Week swipe (±1)
+  (function enableSwipe(){
+    let sx=0, sy=0, tracking=false, locked=false;
+    const threshold=40, restraint=60;
+    const surface = document.getElementById('calendarView');
+    function onStart(x,y){ sx=x; sy=y; tracking=true; locked=false; }
+    function onMove(x,y){ if(!tracking||locked) return; if(Math.abs(y-sy)>restraint) locked=true; }
+    function onEnd(x,y){
+      if(!tracking||locked){ tracking=false; return; }
+      tracking=false; const dx=x-sx;
+      if(dx<=-threshold){ weekOffset++; renderWeek(); }
+      else if(dx>=threshold){ weekOffset--; renderWeek(); }
+    }
+    surface.addEventListener('touchstart', e=>{ const t=e.changedTouches[0]; onStart(t.pageX,t.pageY); }, {passive:true});
+    surface.addEventListener('touchmove',  e=>{ const t=e.changedTouches[0]; onMove(t.pageX,t.pageY); }, {passive:true});
+    surface.addEventListener('touchend',   e=>{ const t=e.changedTouches[0]; onEnd(t.pageX,t.pageY); }, {passive:true});
+    surface.addEventListener('mousedown', e=> onStart(e.pageX,e.pageY));
+    window.addEventListener('mousemove', e=> onMove(e.pageX,e.pageY));
+    window.addEventListener('mouseup',   e=> onEnd(e.pageX,e.pageY));
+  })();
+
+})(); // IIFE
+</script>
+</body>
+</html>
